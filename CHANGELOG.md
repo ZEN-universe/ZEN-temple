@@ -1,5 +1,11 @@
 ## Changelog
 
+## v0.10.3 (2026-12-04)
+
+- fix mypy errors from typed zen-garden 3.4 and remove unused models/solution.py
+- fix next-version bump after a full release in release workflow
+- Update ZEN-explorer to [version 0.9.16](https://github.com/ZEN-universe/ZEN-explorer/releases/tag/v0.9.16).
+
 ## v0.10.2 (2026-09-08)
 
 - Update pyproject.toml version and CHANGELOG.md for v0.10.2.dev1
