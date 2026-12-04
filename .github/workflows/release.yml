@@ -98,7 +98,7 @@ jobs:
           IFS='.' read -r major minor patch dev <<< "$version"
 
           # Increment the patch or dev version
-          if [ -n $dev ]; then
+          if [ -n "$dev" ]; then
             # If there is a development suffix, increment it
             dev_number=${dev#dev}
             dev_number=$((dev_number + 1))

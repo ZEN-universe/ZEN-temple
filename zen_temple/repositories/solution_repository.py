@@ -4,8 +4,8 @@ from typing import Any
 import numpy as np
 import pandas as pd
 from fastapi import HTTPException
-from zen_garden.postprocess.results import Results  # type: ignore
-from zen_garden.postprocess.results.scenario import (  # type: ignore
+from zen_garden.postprocess.results import Results
+from zen_garden.postprocess.results.scenario import (
     Scenario,
 )
 
@@ -14,6 +14,10 @@ from ..config import config
 # Placeholder value used to filter a technology level down to nothing when the
 # selected carrier has no matching reference technologies.
 _NO_MATCH_SENTINEL = "__no_matching_technology__"
+
+# Value type of the index filter accepted by ZEN-garden's Scenario getters
+# (mirrors zen_garden.postprocess.results.scenario.IndexElement).
+_IndexElement = str | int | float | list[str | int | float] | None
 
 
 class SolutionRepository:
@@ -67,8 +71,10 @@ class SolutionRepository:
         :param component: Name of the component.
         """
         unit = self.scenario.get_unit(component, convert_to_yearly_unit=True)
-        if type(unit) is str:
-            unit = pd.DataFrame({0: [unit]})
+        if unit is None:
+            return ""
+        if isinstance(unit, str):
+            return self.__dataframe_to_csv(pd.DataFrame({0: [unit]}))
         return self.__dataframe_to_csv(unit)
 
     def get_total(self, component: str) -> str | None:
@@ -172,6 +178,8 @@ class SolutionRepository:
             return []
 
         # Filter and quantify response
+        if isinstance(dual, pd.Series):
+            dual = dual.to_frame()
         dual = self.__skip_irrelevant_rows(dual)
         return self.__quantify_response(dual)
 
@@ -220,7 +228,7 @@ class SolutionRepository:
         return df.loc[(slice(None), edges), :]
 
     def __build_index_for_carrier_and_node(
-            self, component: str) -> dict[str, list[str]] | None:
+            self, component: str) -> dict[str, _IndexElement] | None:
         """
         Builds an index for filtering by carrier if specified.
 
@@ -232,7 +240,7 @@ class SolutionRepository:
             return None
 
         headers = self._component_headers(component)
-        index: dict[str, list[str]] = {}
+        index: dict[str, _IndexElement] = {}
 
         if self.node is not None and "node" in headers:
             index["node"] = [self.node]
@@ -252,7 +260,11 @@ class SolutionRepository:
             reference_technologies = self.__get_reference_technologies()
             # An empty list would be dropped by the query builder and let every
             # technology through, so fall back to a sentinel that matches none.
-            index["technology"] = reference_technologies or [_NO_MATCH_SENTINEL]
+            index["technology"] = (
+                [*reference_technologies]
+                if reference_technologies
+                else [_NO_MATCH_SENTINEL]
+            )
         elif self.carrier is not None:
             print(
                 f"Warning: Cannot filter by carrier {self.carrier}: no 'carrier' or 'technology' index level for component {component} found."
