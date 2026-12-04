@@ -1,5 +1,5 @@
 from pydantic import BaseModel
-from zen_garden.config import System  # type: ignore
+from zen_garden.config import System
 
 
 class ScenarioDetail(BaseModel):

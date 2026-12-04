@@ -1,7 +1,7 @@
 import os
 
 from pydantic import BaseModel
-from zen_garden.postprocess.results import Results  # type: ignore
+from zen_garden.postprocess.results import Results
 
 from ..config import config
 from ..versions import get_variable_name
@@ -34,10 +34,15 @@ class SolutionDetail(BaseModel):
         scenario_details = {}
 
         for scenario_name, scenario in results.scenarios.items():
-            reference_carriers = results.get_unprocessed_result(
-                get_variable_name("set_reference_carriers", results_version),
-                scenario_name=scenario_name,
-            ).to_dict()
+            reference_carriers = {
+                str(key): val
+                for key, val in results.get_unprocessed_result(
+                    get_variable_name("set_reference_carriers", results_version),
+                    scenario_name=scenario_name,
+                )
+                .to_dict()
+                .items()
+            }
 
             df_input_carriers = results.get_unprocessed_result(
                 get_variable_name("set_input_carriers", results_version),
@@ -55,13 +60,14 @@ class SolutionDetail(BaseModel):
             )
 
             carriers_input_dict = {
-                key: [v for v in val.split(",") if v != ""]
+                str(key): [v for v in val.split(",") if v != ""]
                 for key, val in df_input_carriers.to_dict().items()
             }
             carriers_output_dict = {
-                key: [v for v in val.split(",") if v != ""]
+                str(key): [v for v in val.split(",") if v != ""]
                 for key, val in df_output_carriers.to_dict().items()
             }
+            edges_dict = {str(key): val for key, val in edges.to_dict().items()}
             carriers = sorted(
                 {c for cs in carriers_input_dict.values() for c in cs}
                 | {c for cs in carriers_output_dict.values() for c in cs}
@@ -73,7 +79,7 @@ class SolutionDetail(BaseModel):
                 carriers=carriers,
                 carriers_input=carriers_input_dict,
                 carriers_output=carriers_output_dict,
-                edges=edges.to_dict(),
+                edges=edges_dict,
             )
 
         version = results.get_analysis().zen_garden_version
