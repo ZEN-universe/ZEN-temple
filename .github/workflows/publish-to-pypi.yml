@@ -9,11 +9,33 @@ jobs:
     name: Build Zen Explorer 🕵️
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout Repository
+      - name: Checkout ZEN_EXPLORER_VERSION of this release
+        uses: actions/checkout@v4
+        with:
+          path: zen-temple
+          sparse-checkout: ZEN_EXPLORER_VERSION
+          sparse-checkout-cone-mode: false
+
+      - name: Determine the ZEN-explorer version to build
+        id: explorer
+        run: |
+          # The release PR sets ZEN_EXPLORER_VERSION to the ZEN-explorer release to bundle
+          version=$(tr -d '[:space:]' < zen-temple/ZEN_EXPLORER_VERSION 2>/dev/null || true)
+          if [ -n "$version" ]; then
+            ref="v$version"
+          else
+            echo "::warning::ZEN_EXPLORER_VERSION not found, building ZEN-explorer main."
+            ref="main"
+          fi
+          echo "Building ZEN-explorer $ref"
+          echo "ref=$ref" >> $GITHUB_OUTPUT
+
+      - name: Checkout ZEN-explorer
         uses: actions/checkout@v4
         with:
           repository: ZEN-universe/ZEN-explorer
-          ref: main
+          ref: ${{ steps.explorer.outputs.ref }}
+          path: zen-explorer
 
       - name: Set up Node.js
         uses: actions/setup-node@v2
@@ -26,16 +48,18 @@ jobs:
           sudo apt-get install imagemagick ffmpeg
 
       - name: Install dependencies
-        run: npm install
+        working-directory: zen-explorer
+        run: npm ci
 
       - name: Build Zen Explorer 🕵️
+        working-directory: zen-explorer
         run: npm run build
 
       - name: Store the build
         uses: actions/upload-artifact@v4
         with:
           name: zen-explorer-build
-          path: build/
+          path: zen-explorer/build/
 
   build-python-package:
     name: Build distribution 📦
