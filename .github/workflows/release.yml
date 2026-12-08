@@ -8,18 +8,33 @@ on:
     types:
       - edited
       - closed
+  # Daily check for a new ZEN-explorer release
+  schedule:
+    - cron: "0 6 * * *"
+  # "Run workflow" button in the Actions tab, to check for a new ZEN-explorer release right away
+  workflow_dispatch:
 
 permissions:
   contents: write
   pull-requests: write
 
 # Release workflow
-# - If there are commits since the last release, create a new PR.
-# - The PR's description will be part of the next version's description in CHANGELOG.md.
-# - Once the PR is merged, a new release will be created with the version number from the PR title and the description from the PR body.
-# - It also creates a new tag with the version number from the PR title.
-# - Version number are in the format vX.Y.Z, where X is the major version, Y is the minor version, and Z is the patch version. By default, we create patches.
-# - The PR's title contains the next version number. It has the format "Release vX.Y.Z" where vX.Y.Z. is the next version number to be used for the release.
+# - A release PR is opened (or updated) when there is something new since the last release:
+#   - commits on main since the last release, checked on every push to main, or
+#   - a new ZEN-explorer release, checked daily and when the workflow is run manually
+#     (Actions → Release → Run workflow).
+#   The last release is the last commit that changed the version in pyproject.toml, i.e. the
+#   last merged release PR. So merging a release PR does not open another one.
+# - The release PR bumps the version in pyproject.toml, prepends an entry to CHANGELOG.md, and
+#   sets ZEN_EXPLORER_VERSION to the latest ZEN-explorer release. ZEN_EXPLORER_VERSION is the
+#   ZEN-explorer version that is built into the zen-temple package (see publish-to-pypi.yml).
+# - The PR's title contains the next version number in the format "Release vX.Y.Z[.devN]", where
+#   X is the major, Y the minor and Z the patch version, and .devN marks a pre-release. By default,
+#   the next pre-release is proposed. Edit the title for a full release.
+# - The PR's description becomes the next version's entry in CHANGELOG.md.
+# - Once the PR is merged, a draft release is created with the version number from the PR title
+#   and the description from the PR body. Publishing the draft creates the tag and uploads the
+#   package to PyPI.
 jobs:
   check-release-trigger:
     name: Check trigger type
@@ -45,26 +60,54 @@ jobs:
     runs-on: ubuntu-latest
     needs: check-release-trigger
     if: |
-      github.event_name == 'push' &&
+      contains(fromJSON('["push", "schedule", "workflow_dispatch"]'), github.event_name) &&
       github.ref == 'refs/heads/main' &&
       needs.check-release-trigger.outputs.is_release_merge == 'false'
     outputs:
       has_changes: ${{ steps.check.outputs.has_changes }}
+      release_commit: ${{ steps.check.outputs.release_commit }}
+      explorer_version: ${{ steps.check.outputs.explorer_version }}
+      explorer_changed: ${{ steps.check.outputs.explorer_changed }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v6
         with:
-          fetch-depth: 0 # Fetch all history to get all tags
+          fetch-depth: 0 # Fetch all history to find the last release
 
       - name: Check for changes since last release
         id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          # Get the latest tag
-          latest_tag=$(git describe --tags --abbrev=0)
-          echo "Latest tag: $latest_tag"
+          # The last release is the last commit that changed the version in pyproject.toml, i.e.
+          # the last merged release PR. Unlike the tag, which only exists once the draft release
+          # is published, it is known as soon as the release PR is merged.
+          release_commit=$(git log -1 --format=%H -G '^version = ' -- pyproject.toml)
+          echo "Last release commit: $release_commit"
+          echo "release_commit=$release_commit" >> $GITHUB_OUTPUT
 
-          # Check if there are any commits since the latest tag
-          if git log $latest_tag..HEAD --oneline | grep -q .; then
+          # Commits since the last release
+          commits=$(git log "$release_commit..HEAD" --no-merges --oneline)
+          echo "Commits since the last release:"
+          echo "$commits"
+
+          # ZEN-explorer version of the last release and the latest ZEN-explorer release
+          bundled=$(tr -d '[:space:]' < ZEN_EXPLORER_VERSION 2>/dev/null || true)
+          latest=$(gh release view --repo ZEN-universe/ZEN-explorer --json tagName --jq .tagName)
+          latest=${latest#v}
+          if [ -z "$latest" ]; then
+            echo "::error::Could not determine the latest ZEN-explorer release."
+            exit 1
+          fi
+          echo "ZEN-explorer: bundled $bundled, latest $latest"
+          echo "explorer_version=$latest" >> $GITHUB_OUTPUT
+          if [ "$latest" != "$bundled" ]; then
+            echo "explorer_changed=true" >> $GITHUB_OUTPUT
+          else
+            echo "explorer_changed=false" >> $GITHUB_OUTPUT
+          fi
+
+          if [ -n "$commits" ] || [ "$latest" != "$bundled" ]; then
             echo "There are changes since the last release."
             echo "has_changes=true" >> $GITHUB_OUTPUT
           else
@@ -81,17 +124,13 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v6
         with:
-          fetch-depth: 0 # Fetch all history to get all tags
+          fetch-depth: 0 # Fetch all history to get the commits since the last release
 
       - name: Determine next version number
         id: version
         run: |
-          # Get the latest tag
-          latest_tag=$(git describe --tags --abbrev=0)
-          echo "Latest tag: $latest_tag"
-
-          # Extract the version number from the tag
-          version=${latest_tag#v}
+          # The version of the last release, set by the last merged release PR
+          version=$(grep -m1 '^version = ' pyproject.toml | cut -d '"' -f 2)
           echo "Current version: $version"
 
           # Split the version into major, minor, patch, and optional development suffix
@@ -117,22 +156,22 @@ jobs:
       - name: Generate CHANGELOG message
         id: message
         run: |
-          # Get the commit messages since the last tag
-          latest_tag=$(git describe --tags --abbrev=0)
-          echo "Latest tag: $latest_tag"
-
-          # Get the commit messages since the last tag
-          commits=$(git log $latest_tag..HEAD --pretty=format:"- %s" --no-merges)
-          echo "Commits since last tag:"
+          # Get the commit messages since the last release
+          release_commit="${{ needs.has-changes-since-last-release.outputs.release_commit }}"
+          commits=$(git log "$release_commit..HEAD" --pretty=format:"- %s" --no-merges)
+          echo "Commits since the last release:"
           echo "$commits"
 
-          # Fetch latest version of ZEN-explorer
-          zen_explorer_version=$(curl -s https://api.github.com/repos/ZEN-universe/ZEN-explorer/releases/latest | jq -r '.tag_name' | sed 's/^v//')
+          # Mention the ZEN-explorer update, if there is one
+          explorer_version="${{ needs.has-changes-since-last-release.outputs.explorer_version }}"
+          if [ "${{ needs.has-changes-since-last-release.outputs.explorer_changed }}" == "true" ]; then
+            explorer_line="- Update ZEN-explorer to [version ${explorer_version}](https://github.com/ZEN-universe/ZEN-explorer/releases/tag/v${explorer_version})."
+            commits=$(printf '%s\n%s' "$commits" "$explorer_line" | sed '/^$/d')
+          fi
 
           # Store the commit messages for later steps
           echo "changelog_message<<EOF" >> $GITHUB_OUTPUT
           echo "$commits" >> $GITHUB_OUTPUT
-          echo "- Update ZEN-explorer to [version ${zen_explorer_version}](https://github.com/ZEN-universe/ZEN-explorer/releases/tag/v${zen_explorer_version})." >> $GITHUB_OUTPUT
           echo "EOF" >> $GITHUB_OUTPUT
 
       - name: Bump version in pyproject.toml
@@ -140,6 +179,9 @@ jobs:
           version="${{ steps.version.outputs.next_version }}"
           version="${version#v}"
           sed -i "s/version = \".*\"/version = \"$version\"/" pyproject.toml
+
+      - name: Set the ZEN-explorer version to build into the package
+        run: echo "${{ needs.has-changes-since-last-release.outputs.explorer_version }}" > ZEN_EXPLORER_VERSION
 
       - name: Update CHANGELOG.md
         run: |

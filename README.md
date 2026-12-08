@@ -159,25 +159,35 @@ to start its dev server with `npm run dev`. The UI is served from
 ## 📤 Release workflow
 
 Releases are driven by the `Release` GitHub Actions workflow. Do not edit
-`pyproject.toml` or `CHANGELOG.md` by hand.
+`pyproject.toml`, `CHANGELOG.md` or `ZEN_EXPLORER_VERSION` by hand.
 
-1. **Merge your changes into `main`.** The workflow then opens (or updates) a
-   pull request titled `Release vX.Y.Z.devN`, labelled `release`, that bumps the
-   version and prepends a `CHANGELOG.md` entry.
+1. **Wait for the release PR.** The workflow opens (or updates) a pull request
+   titled `Release vX.Y.Z.devN`, labelled `release`, when there is something
+   new since the last release:
+   - **Changes to ZEN-temple:** right after they are merged into `main`.
+   - **A new ZEN-explorer release:** within a day (the check runs daily at
+     06:00 UTC). To get the PR right away, open
+     [Actions → Release](https://github.com/ZEN-universe/ZEN-temple/actions/workflows/release.yml)
+     and click **Run workflow** on `main`. No commit to ZEN-temple is needed.
+
+   The PR bumps the version in `pyproject.toml`, prepends a `CHANGELOG.md` entry
+   and sets `ZEN_EXPLORER_VERSION` to the latest ZEN-explorer release.
 2. **Set the version and notes on that PR.** Edit its **title**
    (`Release vX.Y.Z` for a full release, keep the `.devN` suffix for a
    pre-release) and its **description** (becomes the CHANGELOG body). A workflow
-   run rewrites the files on the PR branch. Keep the `release` label.
+   run rewrites the files on the PR branch. Keep the `release` label. Do this
+   just before merging: any new change since the last release (step 1) resets
+   the title and description.
 3. **Merge the release PR.** This only creates a **draft** GitHub release – no
    tag, no PyPI upload yet.
 4. **Publish the draft** at <https://github.com/ZEN-universe/ZEN-temple/releases>:
    open it, set the pre-release flag as needed, click **Publish release**. This
    creates the `vX.Y.Z` tag and triggers the `Publish … to PyPI` workflow
-   (~7 min; it builds ZEN-explorer `main` into the package).
+   (~7 min; it builds the ZEN-explorer release given in `ZEN_EXPLORER_VERSION`
+   into the package).
 5. **Verify** the version at <https://pypi.org/project/zen-temple/#history>.
 
-Until the tag from step 4 exists, every push to `main` re-opens a release PR. A
-release PR merged without the `release` label, or with a title that is not
+A release PR merged without the `release` label, or with a title that is not
 `Release vX.Y.Z[.devN]`, is not turned into a draft release.
 
 ## 🗂️ Folder structure
