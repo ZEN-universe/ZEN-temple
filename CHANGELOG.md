@@ -1,5 +1,10 @@
 ## Changelog
 
+## v0.10.4 (2026-12-08)
+
+- open release PRs for new ZEN-explorer releases and pin the bundled ZEN-explorer version
+- Update ZEN-explorer to [version 0.9.18](https://github.com/ZEN-universe/ZEN-explorer/releases/tag/v0.9.18).
+
 ## v0.10.3 (2026-12-04)
 
 - fix mypy errors from typed zen-garden 3.4 and remove unused models/solution.py
