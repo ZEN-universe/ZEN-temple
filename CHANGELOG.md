@@ -1,5 +1,9 @@
 ## Changelog
 
+## v0.10.5 (2026-12-09)
+
+- Update ZEN-explorer to [version 0.9.20](https://github.com/ZEN-universe/ZEN-explorer/releases/tag/v0.9.20).
+
 ## v0.10.4 (2026-12-08)
 
 - open release PRs for new ZEN-explorer releases and pin the bundled ZEN-explorer version
